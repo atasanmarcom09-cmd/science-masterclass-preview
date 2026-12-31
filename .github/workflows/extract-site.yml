@@ -1,0 +1,37 @@
+name: Extract site
+on: [push, workflow_dispatch]
+permissions:
+  contents: write
+jobs:
+  extract:
+    if: github.actor != 'github-actions[bot]'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Extract archive to repository root
+        run: |
+          python3 - <<'PY'
+          import zipfile, os, shutil, pathlib
+          z = 'science-masterclass-preview.zip'
+          if not os.path.exists(z):
+              raise SystemExit(0)
+          tmp = pathlib.Path('/tmp/site')
+          tmp.mkdir(parents=True, exist_ok=True)
+          with zipfile.ZipFile(z) as archive:
+              archive.extractall(tmp)
+          indexes = sorted(tmp.rglob('index.html'), key=lambda p: len(p.parts))
+          src = indexes[0].parent if indexes else tmp
+          for item in src.iterdir():
+              if item.name in {'.github', '__MACOSX', '.DS_Store', z}:
+                  continue
+              dest = pathlib.Path(item.name)
+              if dest.exists():
+                  shutil.rmtree(dest) if dest.is_dir() else dest.unlink()
+              shutil.move(str(item), str(dest))
+          os.remove(z)
+          PY
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git diff --cached --quiet || git commit -m "Extract site files for GitHub Pages"
+          git push
